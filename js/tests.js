@@ -583,6 +583,47 @@
     return { ok: ok, info: '1번 되돌림 → 색 ' + s1[1] + ' · 2번 → 문구 "' + s2[0] + '" · 다시 하기 → "' + s3[0] + '" · 사진 그대로 ' + (A.scene.bitmap === bmp) };
   });
 
+  /* ---------- 개선: 템플릿 일괄 적용 ---------- */
+  section('개선 · 템플릿 일괄 적용');
+  await test('R11', '일괄 적용: 사진 여러 장에 템플릿 하나를 입혀 한 장씩 저장하고, 안 되는 파일은 이유와 함께 건너뛴다', async function () {
+    var B = SC.batch;
+    var tpl = SC.template.clean({ name: '여행', ratio: '4:5', layout: 'grid', style: { font: 'gothic', size: 8, color: '#FFFFFF', effect: 'subtitle' },
+      texts: [{ id: 'top', text: '그날의 *바다*', x: 0.5, y: 0.1 }, { id: 'bottom', text: '2026 여름', x: 0.5, y: 0.9 }],
+      film: { on: true, stamp: true }, stickers: [{ kind: 'emoji', emoji: '🌊', x: 0.8, y: 0.2, s: 0.15 }], bubbles: [] });
+    var editorBefore = JSON.stringify([A.scene.texts, A.scene.ratio, A.scene.layout]), bmpBefore = A.scene.bitmap;
+    var files = [F.png, F.gif, F.jpg, F.empty, F.png], progress = [];
+    var r = await B.run(files, tpl, { format: 'png', verify: true, onProgress: function (d, n) { progress.push(d + '/' + n); } });
+    var made = r.items.filter(function (x) { return x.ok; }), skip = r.items.filter(function (x) { return !x.ok; });
+    var names = made.map(function (x) { return x.name; });
+    if (r.made !== 3 || r.skipped !== 2) return '만든 파일 ' + r.made + '개 · 건너뜀 ' + r.skipped + '개 (기대 3 · 2)';
+    if (skip.map(function (x) { return x.code; }).join() !== 'unsupported,empty') return '건너뛴 이유: ' + skip.map(function (x) { return x.source + '=' + x.code; }).join(', ');
+    // photo.png · photo.jpg · photo.png → PNG로 저장하면 이름이 겹치므로 _2, _3이 붙어야 한다
+    if (names.join() !== 'filmcut_photo.png,filmcut_photo_2.png,filmcut_photo_3.png') return '파일 이름: ' + names.join(', ');
+    // 저장본 크기와 내용: 4:5 = 1080×1350, 다시 그린 그림과 다른 픽셀 0개, 숨은 정보 0건
+    for (var i = 0; i < made.length; i++) {
+      var bmp = await createImageBitmap(made[i].blob);
+      if (bmp.width !== 1080 || bmp.height !== 1350) return made[i].name + ': ' + bmp.width + '×' + bmp.height + ' (기대 1080×1350)';
+      if (made[i].diffPixels !== 0) return made[i].name + ': 다른 픽셀 ' + made[i].diffPixels + '개';
+      if (made[i].leftovers !== 0) return made[i].name + ': 숨은 정보 ' + made[i].leftovers + '건';
+    }
+    // 네컷 템플릿이어도 한 컷으로 (위의 픽셀 비교는 이 장면과 저장본이 같다는 뜻)
+    var sc = B.sceneFor(tpl, A.scene.bitmap);
+    if (sc.layout !== 'single' || sc.ratio !== '4:5' || sc.texts[0].text !== '그날의 *바다*' || !sc.film.on || sc.stickers.length !== 1) return '장면 만들기: ' + JSON.stringify({ layout: sc.layout, ratio: sc.ratio, film: sc.film.on, stickers: sc.stickers.length });
+    // 30장 제한: 31번째 사진은 'limit'으로 건너뜀 (앞 30장은 빈 파일이라 빠르게 거부됨)
+    var many = []; for (var k = 0; k < B.MAX_FILES; k++) many.push(F.empty); many.push(F.png);
+    var r2 = await B.run(many, tpl, { format: 'png' });
+    var last = r2.items[r2.items.length - 1];
+    if (last.code !== 'limit' || r2.made !== 0) return '31번째 사진: ' + (last.code || 'ok') + ' (기대 limit)';
+    // 멈추기: 첫 사진이 끝나면 멈춤
+    var calls = 0;
+    var r3 = await B.run([F.png, F.jpg, F.png], tpl, { format: 'jpeg', shouldStop: function () { return calls++ >= 1; } });
+    if (!r3.stopped || r3.items.length !== 1 || !/\.jpg$/.test(r3.items[0].name)) return '멈추기: 처리 ' + r3.items.length + '장 · stopped ' + r3.stopped;
+    // 편집 중인 장면은 그대로
+    var untouched = JSON.stringify([A.scene.texts, A.scene.ratio, A.scene.layout]) === editorBefore && A.scene.bitmap === bmpBefore;
+    if (!untouched) return '편집 중인 장면이 바뀜';
+    return { ok: progress.length === files.length, info: '5장 중 3장 저장 (' + names.join(', ') + '), 건너뜀 2장 (anim.gif=unsupported, empty.png=empty) · 모두 1080×1350, 다른 픽셀 0개, 숨은 정보 0건 · 네컷 템플릿도 한 컷으로 · 31번째 = limit · 멈추기 1장에서 멈춤 · 편집 화면 그대로 · 진행 알림 ' + progress.join(' ') };
+  });
+
   /* ---------- 마무리 ---------- */
   clearTestStorage();
   frame.src = 'about:blank';
