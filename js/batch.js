@@ -33,7 +33,8 @@ SC.batch = (function () {
   // opts: { format: 'png'|'jpeg', quality, verify: true면 저장본과 다시 그린 그림을 픽셀 비교,
   //         onProgress(done, total, item): 사진 하나가 끝날 때마다, shouldStop(): true를 돌려주면 다음 사진부터 멈춤 }
   // 결과: { items: [...], made, skipped, stopped }
-  //   item = { index, source(원래 파일 이름), ok, code?, name?, blob?, size?, leftovers?, diffPixels? }
+  //   item = { index, source(원래 파일 이름), ok, code?, kind?, dims?, name?, blob?, size?, leftovers?, diffPixels? }
+  //   kind·dims: 거부된 파일의 형식(gif 등)·해상도({w, h}). files.inspect가 알려 준 경우에만
   //   code: files.inspect의 거부 이유(empty·big·notImage·unsupported·broken·pixels) | 'limit' | 'decode' | 'save'
   async function run(files, template, opts) {
     opts = opts || {};
@@ -51,6 +52,9 @@ SC.batch = (function () {
         var chk = await SC.files.inspect(f);
         if (!chk.ok) {
           item.code = chk.code;
+          // 화면이 기존 거부 문구({kind}, {w}×{h})를 그대로 쓸 수 있게 형식과 해상도도 남긴다
+          if (chk.kind) item.kind = chk.kind;
+          if (chk.size) item.dims = { w: chk.size.w, h: chk.size.h };
         } else {
           var bmp = null;
           try { bmp = (await SC.files.decode(f)).bitmap; } catch (e) { item.code = 'decode'; }

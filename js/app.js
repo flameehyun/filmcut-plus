@@ -1284,6 +1284,8 @@
       var li = templateItem(t, [
         button('btn sm primary', I.t('tpl.apply'), function () { loadTemplate(t.id); }),
         button('btn sm', I.t('tpl.edit'), function () { editingTpl = t.id; renderTemplateList(); }),
+        // 순서 주의: 검사(T03-C19·C20)가 두 번째 버튼 = 수정, 마지막 버튼 = 지우기로 누른다
+        batchButton(t),
         button('btn sm', I.t('tpl.export'), function () {
           var blob = new Blob([TP.toExport(t)], { type: 'application/json' });
           download(blob, (t.name.replace(/[^\w가-힣-]+/g, '_') || 'template') + '.filmcut.json');
@@ -1305,6 +1307,99 @@
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) { tplFail({ code: 'tooBig' }); return; }
     importTemplateText(await f.text());
+  });
+
+  /* ---------- 사진 여러 장에 (템플릿 일괄 적용) ---------- */
+  // 만들기는 SC.batch.run이 하고, 여기서는 파일 고르기·진행 문구·멈추기·내려받기·결과 목록만 맡는다.
+  // 자동 검사(index.html?test)에서는 실제로 내려받지 않는다.
+  var TEST_MODE = /(^|&)test(&|=|$)/.test(location.search.slice(1));
+  var batch = { busy: false, stop: false, done: 0, total: 0, tplId: null, result: null };
+  var BATCH_ERR = { limit: 'batch.limit', decode: 'batch.decode', save: 'batch.save' };
+  function batchButton(t) {
+    var b = button('btn sm batchbtn', I.t('tpl.batch'), function () {
+      if (batch.busy) return;
+      batch.tplId = t.id;
+      $('#batchFile').click();
+    });
+    b.disabled = batch.busy;
+    return b;
+  }
+  function batchReason(item) {
+    var key = BATCH_ERR[item.code] || REJECT[item.code] || 'err.decode';
+    return I.t(key, { kind: (item.kind || '').toUpperCase(), w: item.dims ? item.dims.w : '?', h: item.dims ? item.dims.h : '?', max: SC.batch.MAX_FILES });
+  }
+  // 진행 문구·멈추기·결과 목록을 지금 상태대로 다시 그린다 (언어를 바꿔도 이 함수로 다시 그림)
+  function renderBatch() {
+    var box = $('#batchBox'), r = batch.result;
+    box.hidden = !batch.busy && !r;
+    if (box.hidden) return;
+    var m = $('#batchMsg');
+    if (batch.busy) m.textContent = I.t('batch.progress', { done: batch.done, total: batch.total });
+    else if (r.stopped) m.textContent = I.t('batch.stopped', { made: r.made });
+    else m.textContent = I.t('batch.done', { made: r.made, skipped: r.skipped });
+    m.className = 'loadmsg' + (batch.busy || (r && !r.skipped && !r.stopped) ? ' ok' : '');
+    var stop = $('#batchStop');
+    stop.hidden = !batch.busy;
+    stop.disabled = !batch.busy || batch.stop;
+    $('#batchHint').hidden = !batch.busy || batch.total < 2;
+    var ul = $('#batchList');
+    ul.textContent = '';
+    if (!r) return;
+    r.items.forEach(function (it) {
+      var li = el('li', it.ok ? (it.leftovers ? 'dirty' : 'made') : 'skip');
+      li.appendChild(el('span', 'src', it.ok ? it.name : it.source)); // 파일 이름은 사용자 입력이라 textContent로만
+      li.appendChild(el('span', 'why', it.ok ? (it.leftovers ? fmtBytes(it.size) + ' · ' + I.t('done.dirty', { n: it.leftovers }) : fmtBytes(it.size)) : batchReason(it)));
+      ul.appendChild(li);
+    });
+  }
+  async function batchFiles(files, templateId) {
+    if (batch.busy) return null;
+    var t = TP.get(templateId);
+    if (!t) { tplFail({ code: 'notFound' }); return null; }
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return null;
+    batch = { busy: true, stop: false, done: 0, total: list.length, tplId: templateId, result: null };
+    renderTemplateList(); // 진행 중에는 다른 "사진 여러 장에" 버튼을 막는다
+    renderBatch();
+    $('#batchBox').scrollIntoView({ block: 'nearest' });
+    // 내려받기는 줄을 세워 하나씩, 사이에 0.4초 (저장 화면의 여러 비율 저장과 같은 방식)
+    var queue = Promise.resolve();
+    function hand(item) {
+      var blob = item.blob;
+      item.blob = null; // 결과 목록에는 이름·크기만 남기고 사진 데이터는 바로 놓아 준다
+      if (TEST_MODE || !blob) return;
+      queue = queue.then(function () { download(blob, item.name); return wait(400); });
+    }
+    var result = null;
+    try {
+      result = await SC.batch.run(list, t, {
+        format: settings.format, quality: 0.92, verify: false,
+        onProgress: function (done, total, item) {
+          batch.done = done; batch.total = total;
+          if (item.ok) hand(item);
+          renderBatch();
+        },
+        shouldStop: function () { return batch.stop; }
+      });
+      await queue;
+    } catch (e) {
+      tplFail({ code: 'bad' });
+    } finally {
+      batch.busy = false;
+      batch.result = result;
+      renderTemplateList();
+      renderBatch();
+    }
+    return result;
+  }
+  $('#batchFile').addEventListener('change', function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = '';
+    if (files.length && batch.tplId) batchFiles(files, batch.tplId);
+  });
+  $('#batchStop').addEventListener('click', function () {
+    batch.stop = true;
+    renderBatch();
   });
 
   /* ---------- 숨은 정보 메모 ---------- */
@@ -1579,6 +1674,7 @@
     renderStickerPanel();
     renderDrawer();
     renderTemplateList();
+    renderBatch();
     syncRights();
     syncFilm();
     renderCells();
@@ -1601,6 +1697,7 @@
     scene: scene, loadFile: loadFile, loadSample: loadSample, draw: draw, select: select,
     createTemplate: createTemplate, loadTemplate: loadTemplate, updateTemplate: updateTemplate, deleteTemplate: deleteTemplate,
     importTemplateText: importTemplateText, templates: function () { return templates.slice(); },
+    batchFiles: batchFiles, stopBatch: function () { batch.stop = true; renderBatch(); },
     lastReports: function () { return lastReports; },
     palette: function () { return palette.slice(); }, histCommit: histCommit
   };

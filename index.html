@@ -408,6 +408,16 @@
               <span class="hint" id="tplCount"></span>
             </div>
             <p class="loadmsg" id="tplMsg" role="alert" hidden></p>
+            <!-- 사진 여러 장에: 템플릿 하나를 고른 사진마다 입혀 한 장씩 저장 -->
+            <input type="file" id="batchFile" accept="image/png,image/jpeg" multiple hidden>
+            <div class="batch" id="batchBox" hidden>
+              <div class="row nowrap">
+                <p class="loadmsg ok" id="batchMsg" role="status" aria-live="polite"></p>
+                <button type="button" class="btn sm" id="batchStop" data-i18n="batch.stop" hidden>멈추기</button>
+              </div>
+              <p class="hint" id="batchHint" data-i18n="batch.hint" hidden>브라우저가 여러 파일 내려받기를 물으면 허용해 주세요</p>
+              <ul class="rlist batchlist" id="batchList" data-i18n-attr="aria-label:batch.list"></ul>
+            </div>
           </div>
 
         </div>

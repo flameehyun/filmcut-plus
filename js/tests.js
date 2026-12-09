@@ -624,6 +624,58 @@
     return { ok: progress.length === files.length, info: '5장 중 3장 저장 (' + names.join(', ') + '), 건너뜀 2장 (anim.gif=unsupported, empty.png=empty) · 모두 1080×1350, 다른 픽셀 0개, 숨은 정보 0건 · 네컷 템플릿도 한 컷으로 · 31번째 = limit · 멈추기 1장에서 멈춤 · 편집 화면 그대로 · 진행 알림 ' + progress.join(' ') };
   });
 
+  await test('R12', '일괄 적용 화면: 템플릿마다 "사진 여러 장에" 버튼, 진행 문구와 멈추기, 결과 목록에 이름·크기와 건너뛴 이유, 새 문구 4개 언어', async function () {
+    var d = w.document, WI = w.SC.i18n;
+    // 새 문구는 ko·en·zh·ja 모두에 있어야 한다 (빠지면 한국어나 키 이름이 보임)
+    var KEYS = ['tpl.batch', 'batch.progress', 'batch.stop', 'batch.done', 'batch.stopped', 'batch.hint', 'batch.limit', 'batch.decode', 'batch.save', 'batch.list'];
+    var missing = [];
+    ['ko', 'en', 'zh', 'ja'].forEach(function (l) { KEYS.forEach(function (k) { if (!WI.dict[l] || typeof WI.dict[l][k] !== 'string' || !WI.dict[l][k]) missing.push(l + ':' + k); }); });
+    if (missing.length) return '빠진 문구: ' + missing.join(', ');
+    // 템플릿 하나 만들고, 템플릿 탭 목록의 그 항목에 버튼이 보이는지
+    var r = A.createTemplate('일괄');
+    if (!r.ok) return '템플릿 만들기 실패';
+    var id = r.template.id;
+    pick(w, '#tab-template');
+    var li = d.querySelector('#tplList li[data-id="' + id + '"]'), btn = li && li.querySelector('.batchbtn');
+    if (!btn || btn.textContent !== WI.t('tpl.batch') || btn.offsetParent === null) return '"사진 여러 장에" 버튼이 안 보임';
+    // 진행 문구를 차례로 모은다. 진행 중에는 다른 "사진 여러 장에" 버튼이 막혀 있어야 한다
+    var seen = [], lockedWhileBusy = true, stopShown = false;
+    var mo = new w.MutationObserver(function () {
+      var t = d.getElementById('batchMsg').textContent;
+      if (seen[seen.length - 1] !== t) seen.push(t);
+      if (t.indexOf(' / ') > 0) {
+        if (Array.prototype.some.call(d.querySelectorAll('.batchbtn'), function (b) { return !b.disabled; })) lockedWhileBusy = false;
+        if (!d.getElementById('batchStop').hidden) stopShown = true;
+      }
+    });
+    mo.observe(d.getElementById('batchMsg'), { childList: true, characterData: true, subtree: true });
+    var res = await A.batchFiles([F.png, F.gif, F.jpg], id);
+    await wait(0);
+    var rows = d.querySelectorAll('#batchList li'), skip = d.querySelectorAll('#batchList li.skip');
+    var gifWhy = WI.t('err.unsupported', { kind: 'GIF' });
+    var last3 = WI.t('batch.progress', { done: 3, total: 3 });
+    var final = d.getElementById('batchMsg').textContent, stop = d.getElementById('batchStop');
+    if (!res || res.made !== 2 || res.skipped !== 1) return '결과: ' + (res ? res.made + '장 저장 · ' + res.skipped + '장 건너뜀' : '없음');
+    if (rows.length !== 3 || skip.length !== 1) return '결과 목록 ' + rows.length + '줄 (건너뜀 ' + skip.length + '줄)';
+    if (skip[0].textContent.indexOf('anim.gif') < 0 || skip[0].textContent.indexOf(gifWhy) < 0) return '건너뛴 줄: ' + skip[0].textContent;
+    var madeRow = d.querySelector('#batchList li.made');
+    if (!madeRow || !/filmcut_photo\.(png|jpg)/.test(madeRow.textContent) || !/(KB|MB)/.test(madeRow.textContent)) return '만든 줄: ' + (madeRow ? madeRow.textContent : '없음');
+    if (seen.indexOf(last3) < 0) return '진행 문구에 "' + last3 + '"이 없음: ' + seen.join(' | ');
+    if (final !== WI.t('batch.done', { made: 2, skipped: 1 })) return '끝 문구: ' + final;
+    if (!(stop.hidden || stop.disabled) || !stopShown || !lockedWhileBusy) return '멈추기 버튼: 진행 중 보임 ' + stopShown + ' · 끝난 뒤 숨김 ' + stop.hidden + ' · 진행 중 버튼 막힘 ' + lockedWhileBusy;
+    if (Array.prototype.some.call(d.querySelectorAll('.batchbtn'), function (b) { return b.disabled; })) return '끝난 뒤에도 버튼이 막혀 있음';
+    // 멈추기: 첫 사진이 끝난 뒤 멈추기를 누르면, 만들던 사진까지만 끝내고 그다음 사진부터는 만들지 않는다
+    var stopped = false, steps = seen.length;
+    var mo2 = new w.MutationObserver(function () { if (!stopped && d.getElementById('batchMsg').textContent === WI.t('batch.progress', { done: 1, total: 3 })) { stopped = true; d.getElementById('batchStop').click(); } });
+    mo2.observe(d.getElementById('batchMsg'), { childList: true, characterData: true, subtree: true });
+    var res2 = await A.batchFiles([F.png, F.jpg, F.png], id);
+    mo.disconnect(); mo2.disconnect();
+    var final2 = d.getElementById('batchMsg').textContent;
+    if (!res2 || !res2.stopped || res2.items.length >= 3 || final2 !== WI.t('batch.stopped', { made: res2.made }) || d.querySelectorAll('#batchList li').length !== res2.items.length) return '멈추기: ' + (res2 ? res2.items.length + '장 처리 · stopped ' + res2.stopped : '없음') + ' · 문구 "' + final2 + '"';
+    A.deleteTemplate(id);
+    return { ok: true, info: '새 문구 10개 × 4개 언어 · 버튼 보임 · 진행 ' + steps + '단계 중 "' + last3 + '" 확인 · 끝 "' + final + '" · 목록 3줄(건너뜀 1줄: ' + skip[0].textContent + ') · 진행 중 버튼 막힘 · 멈추기 → 3장 중 ' + res2.items.length + '장에서 멈춤 "' + final2 + '"' };
+  });
+
   /* ---------- 마무리 ---------- */
   clearTestStorage();
   frame.src = 'about:blank';

@@ -195,6 +195,17 @@ output { font: 700 11.5px var(--f-mono); color: var(--ink); }
 .rlist li.empty { justify-content: center; color: var(--muted); border-style: dashed; }
 .rlist .sq { width: 16px; height: 12px; border-radius: 2px; background: #111111; border: 1px solid var(--line); flex: none; }
 .rlist .name { display: flex; align-items: center; gap: 10px; }
+/* 사진 여러 장에: 진행 문구·멈추기·결과 목록 */
+.batch { display: grid; gap: 8px; margin-top: 10px; }
+.batch .row { gap: 8px; align-items: center; }
+.batch .loadmsg { flex: 1; text-align: left; }
+.batchlist li { align-items: flex-start; }
+.batchlist .src { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.batchlist .why { color: var(--muted); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.batchlist .why { flex: none; }
+.batchlist li.skip, .batchlist li.dirty { flex-direction: column; align-items: stretch; gap: 2px; border-style: dashed; }
+.batchlist li.skip .why, .batchlist li.dirty .why { flex: auto; text-align: left; }
+.batchlist li.skip .why, .batchlist li.dirty .why { color: var(--warn); }
 .tpl { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 3px 12px; align-items: center; padding: 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
 .tpl canvas { grid-row: span 2; width: 58px; height: auto; border-radius: 6px; background: #3A3A40; }
 .tpl .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
