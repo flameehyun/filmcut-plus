@@ -40,7 +40,8 @@ SC.batch = (function () {
     opts = opts || {};
     var fmt = opts.format === 'jpeg' ? 'jpeg' : 'png';
     var list = Array.prototype.slice.call(files || []);
-    var items = [], used = {}, made = 0, skipped = 0, stopped = false;
+    // opts.used: 앞 실행에서 쓴 이름 모음. 멈춘 뒤 이어서 만들 때 넘기면 이름이 겹치지 않는다
+    var items = [], used = opts.used || {}, made = 0, skipped = 0, stopped = false;
     if (!SC.template.clean(template)) throw new Error('template'); // 템플릿이 없으면 사진을 열기 전에 멈춘다
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     for (var i = 0; i < list.length; i++) {

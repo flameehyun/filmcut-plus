@@ -200,6 +200,11 @@ output { font: 700 11.5px var(--f-mono); color: var(--ink); }
 .batch .row { gap: 8px; align-items: center; }
 .batch .loadmsg { flex: 1; text-align: left; }
 .batchlist li { align-items: flex-start; }
+.batchbar { width: 100%; height: 8px; border: 0; border-radius: 999px; overflow: hidden; background: var(--panel-2); appearance: none; -webkit-appearance: none; }
+.batchbar::-webkit-progress-bar { background: var(--panel-2); border-radius: 999px; }
+.batchbar::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .2s; }
+.batchbar::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+#batchResume { justify-self: start; }
 .batchlist .src { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
 .batchlist .why { color: var(--muted); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
 .batchlist .why { flex: none; }

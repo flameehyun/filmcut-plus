@@ -1313,7 +1313,7 @@
   // 만들기는 SC.batch.run이 하고, 여기서는 파일 고르기·진행 문구·멈추기·내려받기·결과 목록만 맡는다.
   // 자동 검사(index.html?test)에서는 실제로 내려받지 않는다.
   var TEST_MODE = /(^|&)test(&|=|$)/.test(location.search.slice(1));
-  var batch = { busy: false, stop: false, done: 0, total: 0, tplId: null, result: null };
+  var batch = { busy: false, stop: false, done: 0, total: 0, tplId: null, result: null, files: [], used: {} };
   var BATCH_ERR = { limit: 'batch.limit', decode: 'batch.decode', save: 'batch.save' };
   function batchButton(t) {
     var b = button('btn sm batchbtn', I.t('tpl.batch'), function () {
@@ -1342,6 +1342,13 @@
     stop.hidden = !batch.busy;
     stop.disabled = !batch.busy || batch.stop;
     $('#batchHint').hidden = !batch.busy || batch.total < 2;
+    var bar = $('#batchBar');
+    bar.hidden = !batch.busy;
+    bar.max = Math.max(1, batch.total);
+    bar.value = batch.done;
+    var left = r && r.stopped ? batch.files.length - r.items.length : 0, resume = $('#batchResume');
+    resume.hidden = batch.busy || left <= 0;
+    resume.textContent = I.t('batch.resume', { n: left });
     var ul = $('#batchList');
     ul.textContent = '';
     if (!r) return;
@@ -1354,11 +1361,24 @@
   }
   async function batchFiles(files, templateId) {
     if (batch.busy) return null;
-    var t = TP.get(templateId);
-    if (!t) { tplFail({ code: 'notFound' }); return null; }
     var list = Array.prototype.slice.call(files || []);
     if (!list.length) return null;
-    batch = { busy: true, stop: false, done: 0, total: list.length, tplId: templateId, result: null };
+    batch = { busy: false, stop: false, done: 0, total: list.length, tplId: templateId, result: null, files: list, used: {} };
+    return runBatch(0);
+  }
+  // 멈춘 뒤 남은 사진 이어서 만들기: 같은 템플릿·같은 이름 모음으로, 결과 목록은 앞의 것에 이어 붙인다
+  function resumeBatch() {
+    var r = batch.result;
+    if (batch.busy || !r || !r.stopped || r.items.length >= batch.files.length) return Promise.resolve(null);
+    return runBatch(r.items.length);
+  }
+  async function runBatch(from) {
+    var t = TP.get(batch.tplId);
+    if (!t) { tplFail({ code: 'notFound' }); return null; }
+    var MAX = SC.batch.MAX_FILES, prev = from ? batch.result : null;
+    // 30장 제한은 처음 고른 순서 기준으로 지킨다 (이어서 만들어도 31번째부터는 건너뜀)
+    var list = batch.files.slice(from, Math.max(from, MAX)), over = batch.files.slice(Math.max(from, MAX));
+    batch.busy = true; batch.stop = false; batch.done = from;
     renderTemplateList(); // 진행 중에는 다른 "사진 여러 장에" 버튼을 막는다
     renderBatch();
     $('#batchBox').scrollIntoView({ block: 'nearest' });
@@ -1372,21 +1392,29 @@
     }
     var result = null;
     try {
-      result = await SC.batch.run(list, t, {
-        format: settings.format, quality: 0.92, verify: false,
+      var r = await SC.batch.run(list, t, {
+        format: settings.format, quality: 0.92, verify: false, used: batch.used,
         onProgress: function (done, total, item) {
-          batch.done = done; batch.total = total;
+          item.index += from;
+          batch.done = from + done;
           if (item.ok) hand(item);
           renderBatch();
         },
         shouldStop: function () { return batch.stop; }
       });
+      if (!r.stopped) over.forEach(function (f, i) { // 30장을 넘은 사진
+        r.items.push({ index: from + list.length + i, source: (f && f.name) || '', ok: false, code: 'limit' });
+        r.skipped++;
+      });
+      result = prev ? { items: prev.items.concat(r.items), made: prev.made + r.made, skipped: prev.skipped + r.skipped, stopped: r.stopped } : r;
+      batch.done = result.items.length;
       await queue;
     } catch (e) {
       tplFail({ code: 'bad' });
     } finally {
       batch.busy = false;
-      batch.result = result;
+      batch.result = result || prev;
+      if (result && !result.stopped) batch.files = []; // 다 끝나면 고른 파일 목록을 놓아 준다
       renderTemplateList();
       renderBatch();
     }
@@ -1401,6 +1429,7 @@
     batch.stop = true;
     renderBatch();
   });
+  $('#batchResume').addEventListener('click', function () { resumeBatch(); });
 
   /* ---------- 숨은 정보 메모 ---------- */
   function refreshMeta() {
@@ -1697,7 +1726,7 @@
     scene: scene, loadFile: loadFile, loadSample: loadSample, draw: draw, select: select,
     createTemplate: createTemplate, loadTemplate: loadTemplate, updateTemplate: updateTemplate, deleteTemplate: deleteTemplate,
     importTemplateText: importTemplateText, templates: function () { return templates.slice(); },
-    batchFiles: batchFiles, stopBatch: function () { batch.stop = true; renderBatch(); },
+    batchFiles: batchFiles, resumeBatch: resumeBatch, stopBatch: function () { batch.stop = true; renderBatch(); },
     lastReports: function () { return lastReports; },
     palette: function () { return palette.slice(); }, histCommit: histCommit
   };

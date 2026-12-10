@@ -164,6 +164,8 @@ SC.i18n = (function () {
       'batch.decode': '사진을 여는 중 문제가 생겼어요',
       'batch.save': '저장 파일을 만들지 못했어요',
       'batch.list': '사진 여러 장에 만든 결과',
+      'batch.resume': '남은 사진 {n}장 이어서 만들기',
+      'batch.bar': '만든 사진 수',
 
       'meta.gps': '이 사진엔 촬영 위치가 들어 있어요',
       'meta.gpsSub': '저장할 때 자동으로 빠져요',
@@ -370,6 +372,8 @@ SC.i18n = (function () {
       'batch.decode': 'Something went wrong while opening this photo',
       'batch.save': 'The saved file could not be made',
       'batch.list': 'Results for many photos',
+      'batch.resume': 'Continue with the remaining {n} photo(s)',
+      'batch.bar': 'Photos made',
 
       'meta.gps': 'This photo contains the place it was taken',
       'meta.gpsSub': 'It is removed automatically when you save',

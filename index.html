@@ -415,6 +415,8 @@
                 <p class="loadmsg ok" id="batchMsg" role="status" aria-live="polite"></p>
                 <button type="button" class="btn sm" id="batchStop" data-i18n="batch.stop" hidden>멈추기</button>
               </div>
+              <progress class="batchbar" id="batchBar" max="1" value="0" data-i18n-attr="aria-label:batch.bar" hidden></progress>
+              <button type="button" class="btn sm primary" id="batchResume" hidden></button>
               <p class="hint" id="batchHint" data-i18n="batch.hint" hidden>브라우저가 여러 파일 내려받기를 물으면 허용해 주세요</p>
               <ul class="rlist batchlist" id="batchList" data-i18n-attr="aria-label:batch.list"></ul>
             </div>

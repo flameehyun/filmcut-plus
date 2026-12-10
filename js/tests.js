@@ -624,10 +624,10 @@
     return { ok: progress.length === files.length, info: '5장 중 3장 저장 (' + names.join(', ') + '), 건너뜀 2장 (anim.gif=unsupported, empty.png=empty) · 모두 1080×1350, 다른 픽셀 0개, 숨은 정보 0건 · 네컷 템플릿도 한 컷으로 · 31번째 = limit · 멈추기 1장에서 멈춤 · 편집 화면 그대로 · 진행 알림 ' + progress.join(' ') };
   });
 
-  await test('R12', '일괄 적용 화면: 템플릿마다 "사진 여러 장에" 버튼, 진행 문구와 멈추기, 결과 목록에 이름·크기와 건너뛴 이유, 새 문구 4개 언어', async function () {
+  await test('R12', '일괄 적용 화면: 템플릿마다 "사진 여러 장에" 버튼, 진행 문구와 멈추기·이어서 만들기, 결과 목록에 이름·크기와 건너뛴 이유, 새 문구 4개 언어', async function () {
     var d = w.document, WI = w.SC.i18n;
     // 새 문구는 ko·en·zh·ja 모두에 있어야 한다 (빠지면 한국어나 키 이름이 보임)
-    var KEYS = ['tpl.batch', 'batch.progress', 'batch.stop', 'batch.done', 'batch.stopped', 'batch.hint', 'batch.limit', 'batch.decode', 'batch.save', 'batch.list'];
+    var KEYS = ['tpl.batch', 'batch.progress', 'batch.stop', 'batch.done', 'batch.stopped', 'batch.hint', 'batch.limit', 'batch.decode', 'batch.save', 'batch.list', 'batch.resume', 'batch.bar'];
     var missing = [];
     ['ko', 'en', 'zh', 'ja'].forEach(function (l) { KEYS.forEach(function (k) { if (!WI.dict[l] || typeof WI.dict[l][k] !== 'string' || !WI.dict[l][k]) missing.push(l + ':' + k); }); });
     if (missing.length) return '빠진 문구: ' + missing.join(', ');
@@ -672,8 +672,14 @@
     mo.disconnect(); mo2.disconnect();
     var final2 = d.getElementById('batchMsg').textContent;
     if (!res2 || !res2.stopped || res2.items.length >= 3 || final2 !== WI.t('batch.stopped', { made: res2.made }) || d.querySelectorAll('#batchList li').length !== res2.items.length) return '멈추기: ' + (res2 ? res2.items.length + '장 처리 · stopped ' + res2.stopped : '없음') + ' · 문구 "' + final2 + '"';
+    // 이어서 만들기: 남은 사진 수가 버튼에 보이고, 누르면 결과 목록에 이어 붙어 3장이 되며 이름이 겹치지 않는다
+    var left = 3 - res2.items.length, rb = d.getElementById('batchResume');
+    if (rb.hidden || rb.textContent !== WI.t('batch.resume', { n: left }) || !d.getElementById('batchBar').hidden) return '이어서 만들기 버튼: 보임 ' + !rb.hidden + ' · "' + rb.textContent + '"';
+    var res3 = await A.resumeBatch();
+    var names3 = res3 ? res3.items.map(function (x) { return x.name; }) : [];
+    if (!res3 || res3.stopped || res3.items.length !== 3 || res3.made !== 3 || new Set(names3).size !== 3 || d.querySelectorAll('#batchList li').length !== 3 || !rb.hidden || d.getElementById('batchMsg').textContent !== WI.t('batch.done', { made: 3, skipped: 0 })) return '이어서 만들기: ' + (res3 ? res3.items.length + '장 · ' + names3.join(', ') : '없음');
     A.deleteTemplate(id);
-    return { ok: true, info: '새 문구 10개 × 4개 언어 · 버튼 보임 · 진행 ' + steps + '단계 중 "' + last3 + '" 확인 · 끝 "' + final + '" · 목록 3줄(건너뜀 1줄: ' + skip[0].textContent + ') · 진행 중 버튼 막힘 · 멈추기 → 3장 중 ' + res2.items.length + '장에서 멈춤 "' + final2 + '"' };
+    return { ok: true, info: '이어서 만들기 → ' + names3.join(', ') + ' · 새 문구 12개 × 4개 언어 · 버튼 보임 · 진행 ' + steps + '단계 중 "' + last3 + '" 확인 · 끝 "' + final + '" · 목록 3줄(건너뜀 1줄: ' + skip[0].textContent + ') · 진행 중 버튼 막힘 · 멈추기 → 3장 중 ' + res2.items.length + '장에서 멈춤 "' + final2 + '"' };
   });
 
   /* ---------- 마무리 ---------- */
