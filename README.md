@@ -1,9 +1,13 @@
-# 필름한컷 (Filmcut)
+# 필름한컷 플러스 (Filmcut Plus)
 
 사진에 문구를 얹어 한 컷을 완성하는 웹 편집기입니다. 필름 카메라로 찍은 듯한 색감, 영화 자막 같은 문구, 말풍선, 내 사진에서 딴 스티커로 꾸미고, 마음에 드는 구도는 **내 템플릿**으로 남겨 다음 사진에 그대로 씁니다.
 
-- 배포 주소: https://flameehyun.github.io/filmcut/
-- 자동 검사: https://flameehyun.github.io/filmcut/tests.html (48개 항목)
+> **필름한컷 플러스**는 필름한컷에 기능을 더한 업데이트 버전입니다. 원래 버전은 그대로 따로 배포되어 있습니다.
+> - 원래 버전: https://flameehyun.github.io/filmcut/ (저장소 https://github.com/flameehyun/filmcut)
+> - 플러스에서 더한 기능: **사진 여러 장에 템플릿 일괄 적용** (아래 "편집을 빠르게" 참고, 검사 R11·R12)
+
+- 배포 주소: https://flameehyun.github.io/filmcut-plus/
+- 자동 검사: https://flameehyun.github.io/filmcut-plus/tests.html (48개 항목)
 - 서버 없이 브라우저 안에서만 동작합니다. 사진은 어디에도 업로드되지 않습니다.
 - HTML · CSS · 바닐라 JavaScript (Canvas API), 외부 라이브러리 없음
 - 한국어 / English / 中文 / 日本語, 라이트 / 다크 모드
