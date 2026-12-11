@@ -136,6 +136,7 @@ SC.i18n = (function () {
       'tpl.what': '문구 자리, 자막 효과, 스티커, 말풍선, 비율을 저장해요. 사진과 가린 곳은 저장하지 않아요.',
       'tpl.empty': '저장한 템플릿이 없어요. 마음에 드는 구도를 만들고 저장해 보세요.',
       'tpl.apply': '불러오기', 'tpl.use': '이 템플릿으로', 'tpl.export': '파일로', 'tpl.delete': '지우기', 'tpl.edit': '수정',
+      'batch.button': '사진 여러 장에',
       'tpl.newName': '이름', 'tpl.useLayout': '지금 편집 중인 구도로 바꾸기', 'tpl.saveEdit': '수정 저장', 'tpl.cancel': '취소',
       'tpl.updated': '‘{name}’ 템플릿을 수정했어요', 'tpl.deleted': '‘{name}’ 템플릿을 지웠어요',
       'tpl.count': '저장된 템플릿 {n} / {max}개',

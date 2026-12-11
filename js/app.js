@@ -1288,6 +1288,7 @@
           var blob = new Blob([TP.toExport(t)], { type: 'application/json' });
           download(blob, (t.name.replace(/[^\w가-힣-]+/g, '_') || 'template') + '.filmcut.json');
         }),
+        button('btn sm', I.t('batch.button'), function () { pickBatch(t.id); }),
         button('btn sm', I.t('tpl.delete'), function () { deleteTemplate(t.id); })
       ]);
       li.dataset.id = t.id;
@@ -1306,6 +1307,76 @@
     if (f.size > 2 * 1024 * 1024) { tplFail({ code: 'tooBig' }); return; }
     importTemplateText(await f.text());
   });
+
+  /* ---------- 템플릿 일괄 적용 (사진 여러 장에) ---------- */
+  // 지금 편집 중인 장면은 건드리지 않고, 사진마다 따로 만든 장면에 템플릿을 입혀 한 장씩 내려받는다.
+  var BATCH_MAX = 30;
+  var batchTplId = null, batchRun = null; // batchRun: { cancel: bool } — 진행 중일 때만 있음
+  function batchBase(name) {
+    return (name || '').replace(/\.[^.]+$/, '').replace(/[^\w가-힣.-]+/g, '_').slice(0, 40) || 'image';
+  }
+  // 같은 이름이 나오면 _2, _3 … 을 붙인다 (대소문자 구별 없이)
+  function batchName(name, fmt, used) {
+    var base = 'filmcut_' + batchBase(name), ext = fmt === 'jpeg' ? '.jpg' : '.png', n = 1, out = base + ext;
+    while (used[out.toLowerCase()]) { n++; out = base + '_' + n + ext; }
+    used[out.toLowerCase()] = true;
+    return out;
+  }
+  function pickBatch(id) {
+    if (batchRun) return; // 이미 진행 중
+    batchTplId = id;
+    $('#batchFile').click();
+  }
+  $('#batchFile').addEventListener('change', function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = '';
+    var t = batchTplId && TP.get(batchTplId);
+    batchTplId = null;
+    if (!files.length) return;
+    if (!t) { tplFail({ code: 'notFound' }); return; }
+    runBatch(t, files);
+  });
+  // 결과 한 줄: { file: 원래 이름, ok, out: 만든 파일 이름, code: 건너뛴 이유 코드(empty·unsupported·notImage·big·pixels·broken·decode·limit·save) }
+  // onStep(i, total, results): 사진 한 장을 끝낼 때마다 부른다 (진행 문구·결과 목록은 여기에 이어 붙이면 된다)
+  async function runBatch(t, files, onStep) {
+    var run = batchRun = { cancel: false };
+    var fmt = settings.format, used = {}, results = [];
+    var todo = files.slice(0, BATCH_MAX);
+    files.slice(BATCH_MAX).forEach(function (f) { results.push({ file: f.name, ok: false, code: 'limit' }); });
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      for (var i = 0; i < todo.length; i++) {
+        if (run.cancel) break;
+        var f = todo[i], row = { file: f.name, ok: false };
+        var r = await FL.inspect(f);
+        if (!r.ok) { row.code = r.code; }
+        else {
+          var dec = null;
+          try {
+            dec = await FL.decode(f);
+            var shot = { bitmap: dec.bitmap, pan: { x: 0.5, y: 0.5 }, redactions: [], cells: [null, null, null, null] };
+            TP.applyTo(shot, t);
+            var blob = await CV.exportBlob(shot, fmt, 0.92);
+            if (run.cancel) break; // 멈추기를 누른 뒤에는 내려받지 않는다
+            row.out = batchName(f.name, fmt, used);
+            download(blob, row.out);
+            row.ok = true;
+            row.size = blob.size;
+          } catch (err) {
+            row.code = dec ? 'save' : 'decode';
+          } finally {
+            if (dec && dec.bitmap && dec.bitmap.close) dec.bitmap.close();
+          }
+        }
+        results.splice(i, 0, row); // 고른 순서대로 (30장 넘는 줄은 뒤에)
+        if (onStep) onStep(i + 1, todo.length, results);
+        if (i < todo.length - 1) await wait(250); // 브라우저가 연속 내려받기를 처리할 틈
+      }
+    } finally {
+      if (batchRun === run) batchRun = null;
+    }
+    return { results: results, stopped: run.cancel, total: todo.length };
+  }
 
   /* ---------- 숨은 정보 메모 ---------- */
   function refreshMeta() {
