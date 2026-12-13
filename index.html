@@ -402,6 +402,13 @@
               </div>
               <p class="hint" data-i18n="tpl.what">문구 자리, 자막 효과, 스티커, 말풍선, 비율을 저장해요. 사진과 가린 곳은 저장하지 않아요.</p>
             </div>
+            <div id="batchPanel" hidden>
+              <div class="row">
+                <strong id="batchStatus" role="status"></strong>
+                <button type="button" class="btn sm" id="batchStop" data-i18n="batch.stop">멈추기</button>
+              </div>
+              <ul id="batchResults"></ul>
+            </div>
             <ul class="tpls" id="tplList"></ul>
             <div class="row">
               <button type="button" class="btn sm" id="tplImport" data-i18n="tpl.import">템플릿 파일 가져오기</button>

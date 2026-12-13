@@ -164,10 +164,13 @@
     if (ok && text) msgTimers[id] = setTimeout(function () { if (m.textContent === text) m.hidden = true; }, 6000);
   }
   var REJECT = { empty: 'err.empty', big: 'err.big', notImage: 'err.notImage', unsupported: 'err.unsupported', pixels: 'err.pixels', broken: 'err.decode', decode: 'err.decode' };
-  function rejectReason(r) {
+  function fileError(r) {
     var key = REJECT[r.code] || 'err.decode';
     var vars = { kind: (r.kind || '').toUpperCase(), w: r.size ? r.size.w : 0, h: r.size ? r.size.h : 0, max: Math.round(FL.MAX_BYTES / 1048576) };
-    return I.t(key, vars) + ' ' + I.t('err.kept');
+    return I.t(key, vars);
+  }
+  function rejectReason(r) {
+    return fileError(r) + ' ' + I.t('err.kept');
   }
 
   /* ---------- 사진 불러오기 ---------- */
@@ -1334,22 +1337,59 @@
     batchTplId = null;
     if (!files.length) return;
     if (!t) { tplFail({ code: 'notFound' }); return; }
-    runBatch(t, files);
+    if (!batchRun) runBatch(t, files);
   });
-  // 결과 한 줄: { file: 원래 이름, ok, out: 만든 파일 이름, code: 건너뛴 이유 코드(empty·unsupported·notImage·big·pixels·broken·decode·limit·save) }
-  // onStep(i, total, results): 사진 한 장을 끝낼 때마다 부른다 (진행 문구·결과 목록은 여기에 이어 붙이면 된다)
-  async function runBatch(t, files, onStep) {
-    var run = batchRun = { cancel: false };
+
+  var batchReport = null;
+  $('#batchStop').addEventListener('click', function () {
+    if (batchRun) {
+      batchRun.cancel = true;
+      this.disabled = true;
+    }
+  });
+
+  function renderBatch() {
+    var report = batchReport;
+    if (!report) return;
+    $('#batchPanel').hidden = false;
+    $('#batchStop').hidden = !batchRun;
+    $('#batchStop').disabled = report.cancel;
+    var state = batchRun ? 'running' : report.cancel ? 'stopped' : 'done';
+    $('#batchStatus').textContent = I.t('batch.' + state) + ' ' + report.count + ' / ' + report.total;
+    var list = $('#batchResults');
+    list.replaceChildren();
+    if (batchRun) return;
+    report.results.forEach(function (row) {
+      var text;
+      if (row.ok) {
+        text = I.t('batch.created') + ' · ' + row.out;
+      } else {
+        var reason;
+        if (row.code === 'limit') reason = I.t('batch.limit', { max: BATCH_MAX });
+        else if (row.code === 'cancelled') reason = I.t('batch.cancelled');
+        else if (row.code === 'save') reason = I.t('err.save');
+        else reason = fileError(row);
+        text = I.t('batch.skipped') + ' · ' + row.file + ' — ' + reason;
+      }
+      list.appendChild(el('li', row.ok ? 'made' : 'skipped', text));
+    });
+  }
+
+  async function runBatch(t, files) {
     var fmt = settings.format, used = {}, results = [];
     var todo = files.slice(0, BATCH_MAX);
-    files.slice(BATCH_MAX).forEach(function (f) { results.push({ file: f.name, ok: false, code: 'limit' }); });
+    var run = batchReport = batchRun = { cancel: false, count: 0, total: todo.length, results: results };
+    renderBatch();
     try {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       for (var i = 0; i < todo.length; i++) {
         if (run.cancel) break;
         var f = todo[i], row = { file: f.name, ok: false };
-        var r = await FL.inspect(f);
-        if (!r.ok) { row.code = r.code; }
+        var r;
+        try { r = await FL.inspect(f); }
+        catch (err) { r = { ok: false, code: 'decode' }; }
+        if (run.cancel) break;
+        if (!r.ok) { row.code = r.code; row.kind = r.kind; row.size = r.size; }
         else {
           var dec = null;
           try {
@@ -1361,21 +1401,24 @@
             row.out = batchName(f.name, fmt, used);
             download(blob, row.out);
             row.ok = true;
-            row.size = blob.size;
           } catch (err) {
             row.code = dec ? 'save' : 'decode';
           } finally {
             if (dec && dec.bitmap && dec.bitmap.close) dec.bitmap.close();
           }
         }
-        results.splice(i, 0, row); // 고른 순서대로 (30장 넘는 줄은 뒤에)
-        if (onStep) onStep(i + 1, todo.length, results);
+        results.push(row);
+        run.count++;
+        renderBatch();
         if (i < todo.length - 1) await wait(250); // 브라우저가 연속 내려받기를 처리할 틈
       }
     } finally {
-      if (batchRun === run) batchRun = null;
+      for (var j = results.length; j < files.length; j++) {
+        results.push({ file: files[j].name, code: j < BATCH_MAX ? 'cancelled' : 'limit' });
+      }
+      batchRun = null;
+      renderBatch();
     }
-    return { results: results, stopped: run.cancel, total: todo.length };
   }
 
   /* ---------- 숨은 정보 메모 ---------- */
@@ -1650,6 +1693,7 @@
     renderStickerPanel();
     renderDrawer();
     renderTemplateList();
+    renderBatch();
     syncRights();
     syncFilm();
     renderCells();
